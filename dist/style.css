@@ -2,3 +2,5 @@
 
 textarea{width:100%;resize:vertical;padding:10px 11px;border:1px solid #acb7c0;border-radius:6px;font:16px system-ui;margin-top:6px}textarea:focus{outline:3px solid #c2a900;outline-offset:2px}
 [hidden]{display:none!important}
+
+.paper{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}.paper.is-dragging{cursor:grabbing}.paper:focus-visible{outline:3px solid #a68c00;outline-offset:5px}.crop-help{max-width:510px;margin:14px auto 0;color:#3e4b55;font-size:14px;text-align:center}.paper svg image{pointer-events:none}

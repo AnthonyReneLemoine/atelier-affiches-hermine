@@ -17,3 +17,7 @@ Syntaxe JavaScript, références des contrôles HTML, génération réelle via l
 Affiches, logos, police et plaquette fournis par l’utilisateur. Tarifs de la page 56 de la plaquette 2026–2027. Crédit ouverture et compagnie MAPS vérifiés dans la plaquette. Les photos d’exemple proviennent des PDF et leur résolution peut être insuffisante : remplacer par les originaux pour l’impression. Les logos PNG Hermine fournis sont de définition limitée. Le premier tirage nécessite une vérification de leur netteté.
 
 Little CMS WASM : https://github.com/mattdesl/lcms-wasm (version de source 1.0.4, Little CMS 2.16). Licence MIT dans dist/LCMS-LICENSE.md.
+
+Correction du cartouche hors les murs : 140 × 50 mm, marge gauche 10 mm, bas du cartouche 32 mm au-dessus du bandeau. Trois lignes à 24 / 36 / 24 points environ, avec réduction des textes longs. Commune proposée : Sarzeau, modifiable. Proportions comparées aux captures fournies le 1er octobre 2026.
+
+Cadrage direct : glisser-déposer tactile ou souris sur la photo, capture du pointeur sur le conteneur de l’aperçu, et flèches du clavier. Même état panX/panY que les curseurs et l’export. Tests numériques des déplacements, du bornage et du cas sans débordement.
