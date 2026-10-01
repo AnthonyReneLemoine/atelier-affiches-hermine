@@ -49,7 +49,7 @@ export function dragPhoto(start,rect,dx,dy){const clipHeight=photoHeight(start)+
 
 export const expoPresets={
  'expo-michelon':{title:'Hors les Murs',expoDetails:'Photographies\nDaniel Michelon',period:'du 2 déc. au 24 janvier 2026',logo:'none',imageHeight:465},
- 'expo-prigent':{title:'Andrée Prigent',expoDetails:'Illustrations',period:'du 31 jan. au 28 fév. 2026',logo:'none',imageHeight:465,partner:'assets/expo-partner.png'},
+ 'expo-prigent':{title:'Andrée Prigent',panY:0,expoDetails:'Illustrations',period:'du 31 jan. au 28 fév. 2026',logo:'none',imageHeight:465,partner:'assets/expo-partner.png'},
  'expo-pouplain':{title:'Cat Pouplain',expoDetails:'Dessins',period:'du 3 au 28 mars 2026',logo:'none',imageHeight:470},
  'expo-laurence':{title:'Laurence HB',expoDetails:'Gravures',period:'du 31 mars au 25 avril 2026',logo:'white',imageHeight:475},
  'expo-lienard':{title:'Sarzeau en\naquarelles',expoDetails:'par Joëlle Liénard\nde l’association La Maison Forte',period:'du 4 au 28 août 2026',logo:'white',imageHeight:443}
