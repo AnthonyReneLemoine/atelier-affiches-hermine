@@ -13,3 +13,5 @@ form{display:grid;grid-template-columns:1fr 1fr;padding:18px;gap:22px;align-item
 @media(max-width:620px){header{height:68px;padding:0 16px}.brand h1{font-size:19px}form{grid-template-columns:1fr;padding:16px;gap:24px}.workspace{padding:20px 16px}.preview-toolbar{flex-wrap:wrap}.form-column{width:100%}.photo-column{border-top:1px solid #d9dfe3;padding-top:20px}}
 
 .row>label{min-width:0}input{min-width:0}#photo-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.warning-confirm{font-size:14px}
+
+.module-nav{display:flex;gap:6px}.module-nav a{color:#d5dce0;text-decoration:none;font-size:14px;padding:7px 11px;border-radius:5px}.module-nav a[aria-current]{background:#ffe900;color:#171b1e;font-weight:650}.expo .section-heading span,.expo #export{background:#f9a000}.expo .paper{width:min(100%,calc((100dvh - 210px)/3),260px)}.expo header{border-bottom-color:#f9a000}.expo .module-nav a[aria-current]{background:#f9a000}@media(max-width:1000px){.expo .paper{width:min(100%,240px)}}@media(max-width:620px){header{flex-wrap:wrap;height:auto;min-height:100px;padding:10px 16px;gap:6px}.module-nav{margin-left:auto}.brand p{display:none}}
