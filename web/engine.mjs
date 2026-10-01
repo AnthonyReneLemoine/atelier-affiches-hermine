@@ -1,3 +1,4 @@
+import {positionedPaths,logoBox} from './brand-assets.mjs';
 import {instantiate,INTENT_RELATIVE_COLORIMETRIC,cmsFLAGS_BLACKPOINTCOMPENSATION} from './lcms.mjs';
 export const presets={labes:{title:'Labès',company:'Cie Al Badil',genre:'Danse',date:'2026-11-08',time:'17:00',prices:'Tarifs > 13, 8 et 6€',credit:'© Dada Azouz'},asfour:{title:'Âsfour',company:'Cie Mon Grand l’Ombre',genre:'Ciné-Concert scénographié',date:'2026-11-15',time:'17:00',prices:'Tarif unique de 5€',credit:''},fils:{title:'Fils de bâtard',company:'Cie MAPS',genre:'Théâtre',date:'2027-03-19',time:'20:30',prices:'Tarifs > 13, 8 et 6€',credit:'© Lara Herbinia'}};
 presets.ouverture={title:'Présentation\nde la saison 26/27',company:'Suivie du spectacle Kinetic Art de la Cie Aerstix',genre:'',date:'2026-09-25',time:'18:30',prices:'Entrée libre',credit:'© Franck Cocciolo',booking:''};
@@ -22,13 +23,15 @@ export function sarzeauOps(v,s={}){const [x,y,x2,y2]=v.box;const scale=(s.kind==
 export async function makeCMYK(rgb,profile,wasmBinary){const l=await instantiate(wasmBinary?{wasmBinary}:{locateFile:()=>new URL('./lcms.wasm',import.meta.url).href});const src=l.cmsCreate_sRGBProfile(),dst=l.cmsOpenProfileFromMem(profile,profile.length);if(!src||!dst)throw Error('Profil CMJN illisible.');const a=l.cmsFormatterForColorspaceOfProfile(src,1,false),b=l.cmsFormatterForColorspaceOfProfile(dst,1,false);const tr=l.cmsCreateTransform(src,a,dst,b,INTENT_RELATIVE_COLORIMETRIC,cmsFLAGS_BLACKPOINTCOMPENSATION);l.cmsCloseProfile(src);l.cmsCloseProfile(dst);if(!tr)throw Error('Conversion CMJN indisponible.');let out=new Uint8Array(rgb.length/3*4);try{const batch=196608;for(let i=0;i<rgb.length;i+=batch){const bytes=rgb.subarray(i,i+batch);out.set(l.cmsDoTransform(tr,bytes,bytes.length/3),i/3*4);}}finally{l.cmsDeleteTransform(tr);}return out;}
 async function deflate(bytes){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());}
 const enc=new TextEncoder();const bytes=s=>enc.encode(s);
-export async function makePDF({state,font,vector,profile,cmyk,width,height,partnerCMYK,partnerWidth,partnerHeight}){
+export async function makePDF({state,font,vector,profile,cmyk,width,height,partnerCMYK,partnerWidth,partnerHeight,brand={},sarzeauRaster}){
  const content=[];const pw=posterWidth(state),W=pw+30,H=630,T=15,pt=72/25.4;const L=layout(state,font);content.push(`q ${n(pt)} 0 0 ${n(-pt)} ${n(T*pt)} ${n((H-T)*pt)} cm`);
  const ph=photoHeight(state);content.push(`${state.kind==='expo'?'0 0.45 1 0':'0 0 1 0'} k -4 ${ph} ${pw+8} ${604-ph} re f`);
  content.push(`q ${pw+8} 0 0 -${ph+4} -4 ${ph} cm /Photo Do Q`);
+ if(brand.hermine?.kind==='vector'){content.push(`q -4 -4 ${pw+8} ${ph+4} re W n`);for(const p of positionedPaths(brand.hermine,logoBox(state,'hermine')))content.push(p.white?'0 0 0 0 k':'0 0 0 1 k',pdfPath(p.ops),p.evenOdd?'f*':'f');content.push('Q');}
  if(state.locationMode==='outside')content.push(`0 0 1 0 k 10 ${ph-82} 140 50 re f`);content.push('0 0 0 1 k');for(const t of L.texts)content.push(pdfPath(t.ops),'f');
- for(const p of sarzeauOps(vector,state)){content.push(p.white?'0 0 0 0 k':'0 0 0 1 k',pdfPath(p.ops),p.evenOdd?'f*':'f');}
+ for(const p of (brand.sarzeau?.kind==='vector'?positionedPaths(brand.sarzeau,logoBox(state,'sarzeau')):brand.sarzeau?[]:sarzeauOps(vector,state))){content.push(p.white?'0 0 0 0 k':'0 0 0 1 k',pdfPath(p.ops),p.evenOdd?'f*':'f');}
  if(partnerCMYK)content.push('q 36 0 0 -15 115 595 cm /Partner Do Q');
+ if(sarzeauRaster){const b=sarzeauRaster.box;content.push(`q ${b.w} 0 0 -${b.h} ${b.x} ${b.y+b.h} cm /Sarzeau Do Q`);}
  content.push('1 1 1 1 K '+n(.25/pt)+' w');
  // Trim marks at 5 mm from finished edge, 5 mm long.
  for(const x of [0,pw])for(const y of [0,600]){let dx=x===0?-1:1,dy=y===0?-1:1;content.push(`${x+dx*5} ${y} m ${x+dx*10} ${y} l S`,`${x} ${y+dy*5} m ${x} ${y+dy*10} l S`);}
@@ -37,22 +40,23 @@ export async function makePDF({state,font,vector,profile,cmyk,width,height,partn
  content.push('Q');const objects=[];function obj(v){objects.push(typeof v==='string'?bytes(v):v);return objects.length;}async function stream(dict,b){let z=await deflate(b);const start=bytes(`<< ${dict} /Filter /FlateDecode /Length ${z.length} >>\nstream\n`),end=bytes('\nendstream');let buf=new Uint8Array(start.length+z.length+end.length);buf.set(start);buf.set(z,start.length);buf.set(end,start.length+z.length);return obj(buf);}
  obj('<< /Type /Catalog /Pages 2 0 R /OutputIntents [7 0 R] >>');obj('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
  const box=(a)=>'['+a.map(v=>n(v*pt)).join(' ')+']';
- obj(`<< /Type /Page /Parent 2 0 R /MediaBox ${box([0,0,W,H])} /TrimBox ${box([T,T,T+pw,T+600])} /BleedBox ${box([T-4,T-4,T+pw+4,T+604])} /Resources << /XObject << /Photo 5 0 R ${partnerCMYK?'/Partner 9 0 R':''} >> >> /Contents 4 0 R >>`);
+ obj(`<< /Type /Page /Parent 2 0 R /MediaBox ${box([0,0,W,H])} /TrimBox ${box([T,T,T+pw,T+600])} /BleedBox ${box([T-4,T-4,T+pw+4,T+604])} /Resources << /XObject << /Photo 5 0 R ${partnerCMYK?'/Partner 9 0 R':''} ${sarzeauRaster?'/Sarzeau '+(partnerCMYK?10:9)+' 0 R':''} >> >> /Contents 4 0 R >>`);
  await stream('',bytes(content.join('\n')));await stream(`/Type /XObject /Subtype /Image /Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace /DeviceCMYK`,cmyk);await stream('/N 4',profile);
  obj('<< /Type /OutputIntent /S /GTS_PDFX /OutputConditionIdentifier (FOGRA39) /OutputCondition (Offset coated paper - FOGRA39) /RegistryName (http://www.color.org) /Info (Coated FOGRA39 - ISO 12647-2:2004) /DestOutputProfile 6 0 R >>');
  const date='D:'+new Date().toISOString().replace(/[-:T]/g,'').slice(0,14)+'Z';obj(`<< /Title (Affiche Hermine) /Creator (Atelier affiches Hermine) /Producer (Atelier Hermine - Little CMS) /CreationDate (${date}) /ModDate (${date}) /Trapped /False /GTS_PDFXVersion (PDF/X-1:2001) /GTS_PDFXConformance (PDF/X-1a:2001) >>`);
  if(partnerCMYK)await stream(`/Type /XObject /Subtype /Image /Width ${partnerWidth} /Height ${partnerHeight} /BitsPerComponent 8 /ColorSpace /DeviceCMYK`,partnerCMYK);
+ if(sarzeauRaster)await stream(`/Type /XObject /Subtype /Image /Width ${sarzeauRaster.width} /Height ${sarzeauRaster.height} /BitsPerComponent 8 /ColorSpace /DeviceCMYK`,sarzeauRaster.cmyk);
  const chunks=[new Uint8Array([37,80,68,70,45,49,46,51,10,37,226,227,207,211,10])];let len=chunks[0].length,offsets=[0];objects.forEach((o,i)=>{offsets.push(len);const head=bytes(`${i+1} 0 obj\n`),tail=bytes('\nendobj\n');chunks.push(head,o,tail);len+=head.length+o.length+tail.length;});const xref=len;let id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');chunks.push(bytes('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R /Info 8 0 R /ID [<${id}><${id}>] >>\nstartxref\n${xref}\n%%EOF\n`));return new Blob(chunks,{type:'application/pdf'});
 }
 
 export function dragPhoto(start,rect,dx,dy){const clipHeight=photoHeight(start)+4;const overflowX=Math.max(0,rect.w-posterWidth(start)-8),overflowY=Math.max(0,rect.h-clipHeight);const clamp=v=>Math.min(100,Math.max(0,v));return {panX:overflowX>.001?clamp(start.panX-dx/overflowX*100):start.panX,panY:overflowY>.001?clamp(start.panY-dy/overflowY*100):start.panY};}
 
 export const expoPresets={
- 'expo-michelon':{title:'Hors les Murs',expoDetails:'Photographies\nDaniel Michelon',period:'du 2 déc. au 24 janvier 2026',logo:'none',imageHeight:465},
- 'expo-prigent':{title:'Andrée Prigent',panY:0,expoDetails:'Illustrations',period:'du 31 jan. au 28 fév. 2026',logo:'none',imageHeight:465,partner:'assets/expo-partner.png'},
- 'expo-pouplain':{title:'Cat Pouplain',expoDetails:'Dessins',period:'du 3 au 28 mars 2026',logo:'none',imageHeight:470},
- 'expo-laurence':{title:'Laurence HB',expoDetails:'Gravures',period:'du 31 mars au 25 avril 2026',logo:'white',imageHeight:475},
- 'expo-lienard':{title:'Sarzeau en\naquarelles',expoDetails:'par Joëlle Liénard\nde l’association La Maison Forte',period:'du 4 au 28 août 2026',logo:'white',imageHeight:443}
+ 'expo-michelon':{startDate:'2025-12-02',endDate:'2026-01-24',title:'Hors les Murs',expoDetails:'Photographies\nDaniel Michelon',period:'du 2 déc. au 24 janvier 2026',logo:'none',imageHeight:465},
+ 'expo-prigent':{startDate:'2026-01-31',endDate:'2026-02-28',title:'Andrée Prigent',panY:0,expoDetails:'Illustrations',period:'du 31 jan. au 28 fév. 2026',logo:'none',imageHeight:465,partner:'assets/expo-partner.png'},
+ 'expo-pouplain':{startDate:'2026-03-03',endDate:'2026-03-28',title:'Cat Pouplain',expoDetails:'Dessins',period:'du 3 au 28 mars 2026',logo:'none',imageHeight:470},
+ 'expo-laurence':{startDate:'2026-03-31',endDate:'2026-04-25',title:'Laurence HB',expoDetails:'Gravures',period:'du 31 mars au 25 avril 2026',logo:'white',imageHeight:475},
+ 'expo-lienard':{startDate:'2026-08-04',endDate:'2026-08-28',title:'Sarzeau en\naquarelles',expoDetails:'par Joëlle Liénard\nde l’association La Maison Forte',period:'du 4 au 28 août 2026',logo:'white',imageHeight:443}
 };
 export const expoInitial={...initial,kind:'expo',...expoPresets['expo-michelon'],titleSize:21.16,dateSize:10.58,partner:'',venue:'espace culturel l’hermine',address:'rue du Père Coudrin\n56370 Sarzeau',info:'02 97 48 29 40',credit:'',logoCustomX:10,logoCustomY:8};
 function expoLayout(s,font){const texts=[],notices=[];const add=(key,text,y,size,max=182,x=8)=>{if(!text)return;const fit=Math.min(size,max/Math.max(textWidth(text,font),.01));if(fit<3)throw Error('Texte trop long : '+key);if(fit<size-.1)notices.push(key+' : taille ajustée.');texts.push({key,text,size:fit,ops:textOps(text,font,fit,x,y)});};
@@ -60,6 +64,8 @@ function expoLayout(s,font){const texts=[],notices=[];const add=(key,text,y,size
  if(titles.length>2)throw Error('Le titre doit tenir sur deux lignes au maximum.');if(details.length>3)throw Error('La description doit tenir sur trois lignes au maximum.');
  let y=ph+25;for(const line of titles){add('Titre',line,y,+s.titleSize);y+=25;}y+=1;
  for(const line of details){add('Description',line,y,10.58);y+=12;}
- add('Période',s.period,y,+s.dateSize);if(y>552)throw Error('Le texte rejoint les coordonnées : réduisez la hauteur de l’image ou le nombre de lignes.');
+ add('Période',expoPeriod(s),y,+s.dateSize);if(y>552)throw Error('Le texte rejoint les coordonnées : réduisez la hauteur de l’image ou le nombre de lignes.');
  add('Lieu',s.venue,571,6.35,142);let lines=s.address.split('\n');if(lines.length>2)throw Error('Deux lignes maximum pour l’adresse.');lines.forEach((t,i)=>add('Adresse',t,578+i*7,6.35,105));add('Téléphone',s.info,592,6.35,105);
  add('Crédit image',s.credit,ph-3,3.1,180);return {texts,notices};}
+
+export function expoPeriod(s){const parseDate=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))throw Error('Choisissez les dates de début et de fin.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Date incorrecte.');return d;};const a=parseDate(s.startDate),b=parseDate(s.endDate);if(b<a)throw Error('La date de fin doit être égale ou postérieure à la date de début.');const fmt=(d,options)=>new Intl.DateTimeFormat('fr-FR',{timeZone:'UTC',...options}).format(d);const full={day:'numeric',month:'long',year:'numeric'};if(s.startDate===s.endDate)return 'le '+fmt(a,full);let first=a.getUTCFullYear()!==b.getUTCFullYear()?full:a.getUTCMonth()!==b.getUTCMonth()?{day:'numeric',month:'short'}:{day:'numeric'};return 'du '+fmt(a,first)+' au '+fmt(b,full);}
