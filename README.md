@@ -1,0 +1,19 @@
+# Atelier affiches Hermine
+
+Application statique privée. Ouvrir index.html via un serveur HTTP. Aucun service de traitement externe : la photo est décodée en sRGB par Canvas, convertie en CMJN par Little CMS 2.16 (WASM), puis intégrée à un PDF 1.3. Les lettres sont dessinées à partir des tracés du fichier OTF fourni. Les entrées ne sont pas conservées après fermeture.
+
+## Paramètres
+
+Format fini 400 × 600 mm ; BleedBox 408 × 608 mm ; MediaBox 430 × 630 mm ; traits de coupe 0,25 pt, décalage 5 mm ; repères de fond perdu. Profil Coated FOGRA39 extrait du PDF de référence de l’utilisateur, intention relative avec compensation du point noir. Textes en noir 100 % K ; bandeau 100 % J. Les aplats et les textes restent vectoriels. Logo Hermine raster aplati sur la photo ; logo Sarzeau récupéré en tracés du PDF fourni.
+
+PDF préparé avec les entrées PDF/X-1a:2001 requises, output intent ICC intégré et identifiant FOGRA39 ; aucune certification par un validateur PDF/X commercial n’a été effectuée. Faire valider un premier PDF par l’imprimeur.
+
+## Vérifications réalisées
+
+Syntaxe JavaScript, références des contrôles HTML, génération réelle via le moteur utilisé dans le Worker, rendu visuel de Labès, ouverture, titre avec sous-titre et hors-les-murs ; vérification avec PyMuPDF et pypdf des trois rectangles de page, des tracés, de l’absence de ressources de polices et de l’espace DeviceCMYK ; lecture Ghostscript sans erreur. Pas de test de l’interface dans un navigateur disponible pour cette application statique. Validation WebMCP indisponible dans ce contexte.
+
+## Sources
+
+Affiches, logos, police et plaquette fournis par l’utilisateur. Tarifs de la page 56 de la plaquette 2026–2027. Crédit ouverture et compagnie MAPS vérifiés dans la plaquette. Les photos d’exemple proviennent des PDF et leur résolution peut être insuffisante : remplacer par les originaux pour l’impression. Les logos PNG Hermine fournis sont de définition limitée. Le premier tirage nécessite une vérification de leur netteté.
+
+Little CMS WASM : https://github.com/mattdesl/lcms-wasm (version de source 1.0.4, Little CMS 2.16). Licence MIT dans dist/LCMS-LICENSE.md.
