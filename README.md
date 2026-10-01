@@ -21,3 +21,5 @@ Little CMS WASM : https://github.com/mattdesl/lcms-wasm (version de source 1.0.4
 Correction du cartouche hors les murs : 140 × 50 mm, marge gauche 10 mm, bas du cartouche 32 mm au-dessus du bandeau. Trois lignes à 24 / 36 / 24 points environ, avec réduction des textes longs. Commune proposée : Sarzeau, modifiable. Proportions comparées aux captures fournies le 1er octobre 2026.
 
 Cadrage direct : glisser-déposer tactile ou souris sur la photo, capture du pointeur sur le conteneur de l’aperçu, et flèches du clavier. Même état panX/panY que les curseurs et l’export. Tests numériques des déplacements, du bornage et du cas sans débordement.
+
+Disposition bureau à trois colonnes : spectacle, photographie avec export, aperçu. Les curseurs fins du cadrage sont regroupés dans un volet repliable ; adaptation sur deux puis une colonne pour les écrans étroits. Aucune hauteur de page bloquée ni contenu masqué pour éviter le défilement.
