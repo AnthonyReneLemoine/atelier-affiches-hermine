@@ -1,3 +1,4 @@
+import {handleSaves} from './saves.mjs';
 import pages from './pages.mjs';
 const roles=['hermine-white','hermine-black','sarzeau','font'];
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
@@ -10,7 +11,7 @@ export default {async fetch(request,env){const url=new URL(request.url),path=url
  if(!path.startsWith('/api/')){const page=pages[path==='/'?'/index.html':path];if(page)return new Response(page,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});return env.ASSETS?env.ASSETS.fetch(request):new Response('Introuvable',{status:404});}
  if(!env.BUCKET)return json({error:'Enregistrement indisponible. Réessayez plus tard.'},503);
  if(!['GET','HEAD'].includes(request.method)){const origin=request.headers.get('Origin');if(origin&&origin!==url.origin)return json({error:'Origine refusée.'},403);}
- try{if(path==='/api/brand'&&request.method==='GET'){const result={};await Promise.all(roles.map(async role=>{const a=await env.BUCKET.get('brand/'+role+'.json');if(a)result[role]=JSON.parse(await a.text());}));return json(result);}
+ try{if(path.startsWith('/api/saves/')||path==='/api/media'||path.startsWith('/api/media/'))return await handleSaves(request,env);if(path==='/api/brand'&&request.method==='GET'){const result={};await Promise.all(roles.map(async role=>{const a=await env.BUCKET.get('brand/'+role+'.json');if(a)result[role]=JSON.parse(await a.text());}));return json(result);}
  const role=path.slice('/api/brand/'.length);if(!path.startsWith('/api/brand/')||!roles.includes(role))return json({error:'Introuvable.'},404);const key='brand/'+role+'.json';
  if(request.method==='DELETE'){await env.BUCKET.delete(key);return json({ok:true});}
  if(request.method==='PUT'){if(Number(request.headers.get('Content-Length'))>24000000)return json({error:'Le fichier est trop volumineux.'},413);const reader=request.body?.getReader();if(!reader)return json({error:'Fichier manquant.'},400);const chunks=[];let length=0;while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>24000000){await reader.cancel();return json({error:'Le fichier est trop volumineux.'},413);}chunks.push(value);}const bytes=new Uint8Array(length);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}let a;try{a=validate(JSON.parse(new TextDecoder().decode(bytes)),role);}catch(e){return json({error:e.message},400);}a.updatedAt=new Date().toISOString();await env.BUCKET.put(key,JSON.stringify(a),{httpMetadata:{contentType:'application/json'}});return json({ok:true});}
