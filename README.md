@@ -57,3 +57,9 @@ The editors now have one Enregistrer button and a compact status message. The fo
 Enregistrer creates a record for a new poster or conditionally updates the opened record, avoiding duplicates during edits. Selecting a reference example starts a new record. Automatic drafts retain their source ID/ETag so a newer working draft can be resumed when reopening the same saved poster. Named updates now use the same stale-write protection as drafts. Old records without source metadata remain readable. Build routing includes the new page.
 
 Checks: Worker/controller tests cover create, update with the same ID, no duplicate entry, stale update rejection, latest matching draft restoration, separate new poster and the new page route. No production saved data was changed during testing. Native browser behavior remains unverified in this environment.
+
+## Premier du mois — 2 octobre 2026
+
+Les dates des spectacles et les bornes des périodes d’exposition affichent automatiquement 1ᵉʳ. Le moteur commun mesure et dessine le suffixe avec les tracés ordinaires e/r à 60 % et une ligne de base surélevée ; aucun glyphe Unicode exposant n’est requis dans les polices importées. L’aperçu et le PDF utilisent ces mêmes tracés vectoriels. Les dates enregistrées restent au format ISO.
+
+Vérifications : douze mois, jours 2/11/21/31 inchangés, journée unique, plages du même mois et plages traversant mois/année ; export et rendu Poppler des deux formats avec une police sans glyphes exposants.
