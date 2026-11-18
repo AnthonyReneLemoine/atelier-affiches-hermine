@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import {initial,expoInitial,layout,photoHeight,photoRect,posterWidth,posterHeight,dragPhoto,makePDF} from '../web/engine.mjs';
+import {logoBox} from '../web/brand-assets.mjs';
+import {handleSaves} from '../worker/saves.mjs';
+const font=JSON.parse(await fs.readFile(new URL('../web/assets/font.json',import.meta.url)));
+const vector=JSON.parse(await fs.readFile(new URL('../web/assets/sarzeau-vector.json',import.meta.url)));
+const profile=new Uint8Array(await fs.readFile(new URL('../web/assets/coated-fogra39.icc',import.meta.url)));
+const a3={...initial,kind:'spectacle-a3'};
+const cases=[initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
+for(const state of cases){
+ const w=posterWidth(state),h=posterHeight(state),L=layout(state,font);
+ for(const t of L.texts)for(const [, ...coords]of t.ops)coords.forEach((v,i)=>assert(v>=0&&v<=(i%2?h:w),`${state.kind||'spectacle'}: ${t.key} outside paper`));
+ for(const position of ['left','center','right','bottom-left','bottom-center','bottom-right']){
+  const b=logoBox({...state,logoPosition:position},'hermine');assert(b.x>=0&&b.x+b.w<=w);assert(b.y>=0&&b.y+b.h<=photoHeight(state));
+ }
+ for(const panX of [0,50,100])for(const panY of [0,50,100])for(const zoom of [1,2,3]){
+  const s={...state,panX,panY,zoom},r=photoRect(s,2048,1365);
+  assert(r.x<=-4+1e-8&&r.y<=-4+1e-8);assert(r.x+r.w>=w+4-1e-8&&r.y+r.h>=photoHeight(s)-1e-8);
+  const next=dragPhoto(s,r,9999,-9999);assert(next.panX>=0&&next.panX<=100&&next.panY>=0&&next.panY<=100);
+ }
+ const blob=await makePDF({state,font,vector,profile,photo:{width:1,height:1,data:new Uint8Array([1,2,3,4])}});
+ const text=new TextDecoder('latin1').decode(await blob.arrayBuffer());
+ const box=key=>text.match(new RegExp('/'+key+' \\[([^\\]]+)\\]'))[1].split(' ').map(Number).map(v=>v*25.4/72);
+ const trim=box('TrimBox'),bleed=box('BleedBox'),media=box('MediaBox');
+ assert(Math.abs(trim[2]-trim[0]-w)<1e-4);assert(Math.abs(trim[3]-trim[1]-h)<1e-4);
+ assert(Math.abs(bleed[2]-bleed[0]-w-8)<1e-4);assert(Math.abs(bleed[3]-bleed[1]-h-8)<1e-4);
+ assert(Math.abs(media[2]-w-30)<1e-4&&Math.abs(media[3]-h-30)<1e-4);
+ assert(!text.includes('/Font '));assert(text.includes('/DeviceCMYK'));assert(text.includes('/OutputIntents'));
+}
+// Actual save handler: new namespace, round trip, isolation and stale writes.
+const objects=new Map();let version=0;
+const env={BUCKET:{async get(key){const o=objects.get(key);return o?{...o,text:async()=>o.value}:null;},async put(key,value,opts){const old=objects.get(key);if(opts.onlyIf?.etagDoesNotMatch==='*'&&old||opts.onlyIf?.etagMatches&&opts.onlyIf.etagMatches!==old?.etag)return null;const o={value,etag:String(++version),customMetadata:opts.customMetadata};objects.set(key,o);return o;},async list({prefix}){return {objects:[...objects].filter(([k])=>k.startsWith(prefix)).map(([key,o])=>({key,...o})),truncated:false};}}};
+const call=(kind,id,method='GET',record,etag)=>handleSaves(new Request('https://example.test/api/saves/'+kind+(id?'/'+id:''),{method,...(record?{headers:{'Content-Type':'application/json',...(etag?{'If-Match':etag}:{'If-None-Match':'*'})},body:JSON.stringify(record)}:{})}),env);
+const record={version:1,name:'Test A3',state:a3,imageUrl:'assets/labes.jpg',photoName:'labes.jpg',example:'labes'};
+assert.equal((await call('spectacle-a3','draft','PUT',record)).status,200);
+const draft=await (await call('spectacle-a3','draft')).json();assert.deepEqual(draft.record.state,a3);
+assert.equal((await (await call('spectacle','draft')).json()).record,null);
+assert.equal((await (await call('expo','draft')).json()).record,null);
+assert.equal((await call('spectacle-a3','draft','PUT',record)).status,409);
+assert.equal((await call('spectacle-a3','draft','PUT',{...record,state:{...a3,title:'Atelier'}},draft.etag)).status,200);
+assert.equal((await call('spectacle-a3','draft','PUT',{...record,state:initial},draft.etag)).status,400);
+const id='00000000-0000-4000-8000-000000000001';
+assert.equal((await call('spectacle-a3',id,'PUT',record)).status,200);
+assert.equal((await (await call('spectacle-a3','')).json()).length,1);
+assert.equal((await (await call('spectacle','')).json()).length,0);
+for(const name of ['index.html','spectacles-ateliers-a3.html','expositions.html','logos-polices.html','sauvegardes.html']){
+ const html=await fs.readFile(new URL('../web/'+name,import.meta.url),'utf8');assert(html.includes('href="spectacles-ateliers-a3.html"'));
+ assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
+}
+console.log('A3 and existing-format geometry, crop, PDF boxes, CMYK, navigation and save isolation: OK');
