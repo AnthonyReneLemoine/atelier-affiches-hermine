@@ -30,7 +30,7 @@ export async function makeCMYK(rgb,profile,wasmBinary){const l=await instantiate
 async function deflate(bytes){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());}
 const enc=new TextEncoder();const bytes=s=>enc.encode(s);
 export async function makePDF({state,font,vector,profile,photo,rasters=[],brand={}}){
- const content=[],pw=posterWidth(state),height=posterHeight(state),W=pw+30,H=height+30,T=15,pt=72/25.4,ph=photoHeight(state),L=layout(state,font);
+ const content=[],pw=posterWidth(state),height=posterHeight(state),office=isA3(state),T=office?0:15,W=pw+2*T,H=height+2*T,bleed=office?0:4,pt=72/25.4,ph=photoHeight(state),L=layout(state,font);
  content.push(`q ${n(pt)} 0 0 ${n(-pt)} ${n(T*pt)} ${n((H-T)*pt)} cm`);
  content.push(`${state.kind==='expo'?'0 0.45 1 0':'0 0 1 0'} k -4 ${ph} ${pw+8} ${height+4-ph} re f`);
  content.push(`q ${pw+8} 0 0 -${ph+4} -4 ${ph} cm /Photo Do Q`);
@@ -42,9 +42,10 @@ export async function makePDF({state,font,vector,profile,photo,rasters=[],brand=
  for(const p of (brand.sarzeau?.kind==='vector'?positionedPaths(brand.sarzeau,logoBox(state,'sarzeau')):brand.sarzeau?[]:sarzeauOps(vector,state)))content.push(p.white?'0 0 0 0 k':'0 0 0 1 k',pdfPath(p.ops),p.evenOdd?'f*':'f');
  for(const r of rasters.filter(r=>!r.clipPhoto))drawRaster(r);
  const {markOffset,markWeight}=printSettings,markLength=6.35;
- content.push('1 1 1 1 K '+n(markWeight/pt)+' w');
+ if(!office){content.push('1 1 1 1 K '+n(markWeight/pt)+' w');
  for(const x of [0,pw])for(const y of [0,height]){const dx=x===0?-1:1,dy=y===0?-1:1;content.push(`${n(x+dx*markOffset)} ${y} m ${n(x+dx*(markOffset+markLength))} ${y} l S`,`${x} ${n(y+dy*markOffset)} m ${x} ${n(y+dy*(markOffset+markLength))} l S`);}
  for(const x of [-4,pw+4])for(const y of [-4,height+4]){const dx=x<0?-1:1,dy=y<0?-1:1;content.push(`${n(x+dx*markOffset)} ${y} m ${n(x+dx*(markOffset+markLength))} ${y} l S`,`${x} ${n(y+dy*markOffset)} m ${x} ${n(y+dy*(markOffset+markLength))} l S`);}
+ }
  content.push('Q');
  const objects=[];
  const reserve=()=>{objects.push(null);return objects.length;};
@@ -79,7 +80,7 @@ export async function makePDF({state,font,vector,profile,photo,rasters=[],brand=
  const box=a=>'['+a.map(v=>n(v*pt)).join(' ')+']';
  put(catalog,`<< /Type /Catalog /Pages ${pages} 0 R /Metadata ${metadata} 0 R /OutputIntents [${intent} 0 R] >>`);
  put(pages,`<< /Type /Pages /Kids [${page} 0 R] /Count 1 >>`);
- put(page,`<< /Type /Page /Parent ${pages} 0 R /MediaBox ${box([0,0,W,H])} /TrimBox ${box([T,T,T+pw,T+height])} /BleedBox ${box([T-4,T-4,T+pw+4,T+height+4])} /Group << /Type /Group /S /Transparency /CS /DeviceCMYK /I true >> /Resources << /XObject << ${resources.join(' ')} >> >> /Contents ${drawing} 0 R >>`);
+ put(page,`<< /Type /Page /Parent ${pages} 0 R /MediaBox ${box([0,0,W,H])} /TrimBox ${box([T,T,T+pw,T+height])} /BleedBox ${box([T-bleed,T-bleed,T+pw+bleed,T+height+bleed])} /Group << /Type /Group /S /Transparency /CS /DeviceCMYK /I true >> /Resources << /XObject << ${resources.join(' ')} >> >> /Contents ${drawing} 0 R >>`);
  const chunks=[new Uint8Array([37,80,68,70,45,49,46,54,10,37,226,227,207,211,10])];let len=chunks[0].length;const offsets=[0];
  objects.forEach((o,i)=>{if(!o)throw Error('Objet PDF incomplet.');offsets.push(len);const head=bytes(`${i+1} 0 obj\n`),tail=bytes('\nendobj\n');chunks.push(head,o,tail);len+=head.length+o.length+tail.length;});
  const xref=len,id=uuid.replaceAll('-','');chunks.push(bytes('xref\n0 '+(objects.length+1)+'\n0000000000 65535 f \n'+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length+1} /Root ${catalog} 0 R /Info ${info} 0 R /ID [<${id}><${instance.replaceAll('-','')}>] >>\nstartxref\n${xref}\n%%EOF\n`));

@@ -9,7 +9,7 @@ const profile=new Uint8Array(await fs.readFile(new URL('../web/assets/coated-fog
 const a3={...initial,kind:'spectacle-a3'};
 const cases=[initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
 for(const state of cases){
- const w=posterWidth(state),h=posterHeight(state),L=layout(state,font);
+ const w=posterWidth(state),h=posterHeight(state),office=state.kind==='spectacle-a3',bleedSize=office?0:8,marginSize=office?0:30,L=layout(state,font);
  for(const t of L.texts)for(const [, ...coords]of t.ops)coords.forEach((v,i)=>assert(v>=0&&v<=(i%2?h:w),`${state.kind||'spectacle'}: ${t.key} outside paper`));
  for(const position of ['left','center','right','bottom-left','bottom-center','bottom-right']){
   const b=logoBox({...state,logoPosition:position},'hermine');assert(b.x>=0&&b.x+b.w<=w);assert(b.y>=0&&b.y+b.h<=photoHeight(state));
@@ -24,8 +24,8 @@ for(const state of cases){
  const box=key=>text.match(new RegExp('/'+key+' \\[([^\\]]+)\\]'))[1].split(' ').map(Number).map(v=>v*25.4/72);
  const trim=box('TrimBox'),bleed=box('BleedBox'),media=box('MediaBox');
  assert(Math.abs(trim[2]-trim[0]-w)<1e-4);assert(Math.abs(trim[3]-trim[1]-h)<1e-4);
- assert(Math.abs(bleed[2]-bleed[0]-w-8)<1e-4);assert(Math.abs(bleed[3]-bleed[1]-h-8)<1e-4);
- assert(Math.abs(media[2]-w-30)<1e-4&&Math.abs(media[3]-h-30)<1e-4);
+ assert(Math.abs(bleed[2]-bleed[0]-w-bleedSize)<1e-4);assert(Math.abs(bleed[3]-bleed[1]-h-bleedSize)<1e-4);
+ assert(Math.abs(media[2]-w-marginSize)<1e-4&&Math.abs(media[3]-h-marginSize)<1e-4);
  assert(!text.includes('/Font '));assert(text.includes('/DeviceCMYK'));assert(text.includes('/OutputIntents'));
 }
 // Actual save handler: new namespace, round trip, isolation and stale writes.
