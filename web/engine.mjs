@@ -8,7 +8,7 @@ Object.assign(presets,{walters:{title:'David Walters',company:'',genre:'En conce
 import {isA3,a3Scale,a3Shift,posterWidth,posterHeight,spectaclePhotoHeight,toA3Ops,outsideBox} from './poster-format.mjs';
 export {posterWidth,posterHeight} from './poster-format.mjs';
 export const logoWidth=s=>logoBox(s,'hermine').w;
-export const photoHeight=s=>s.kind==='expo'?Number(s.imageHeight||465):isA3(s)?(spectaclePhotoHeight(s)-a3Shift)*a3Scale:spectaclePhotoHeight(s);
+export const photoHeight=s=>s.kind==='rendezvous-a3'?268:s.kind==='expo'?Number(s.imageHeight||465):isA3(s)?(spectaclePhotoHeight(s)-a3Shift)*a3Scale:spectaclePhotoHeight(s);
 export const tariffs={'A+':'Tarifs > 22, 15 et 10€',A:'Tarifs > 17, 12 et 8€',B:'Tarifs > 13, 8 et 6€',C:'Tarif unique de 5€',free:'Entrée libre'};
 export const logoX=s=>logoBox(s,'hermine').x;
 export const logoY=s=>logoBox(s,'hermine').y;
@@ -22,17 +22,17 @@ export function textWidth(text,font,ordinal=false){if(ordinal)return dateRuns(te
 export function textOps(text,font,size,x,y,ordinal=false){if(ordinal){const ops=[];for(const r of dateRuns(text)){ops.push(...textOps(r.text,font,size*r.scale,x,y-size*r.rise));x+=textWidth(r.text,font)*size*r.scale;}return ops;}let ops=[],prev='',cursor=0;const sc=size/font.units;for(const c of text){const g=font.glyphs[c];if(!g)throw Error('Caractère absent de la police : '+c);cursor+=font.kern[prev+c]||0;for(const p of g.ops){const o=[p[0]];for(let i=1;i<p.length;i+=2)o.push(x+(cursor+p[i])*sc,y-p[i+1]*sc);ops.push(o);}cursor+=g.width;prev=c;}return ops;}
 export function svgPath(ops){return ops.map(([c,...a])=>({m:'M',l:'L',c:'C',h:'Z'}[c])+a.map(n).join(' ')).join(' ');}
 function pdfPath(ops){return ops.map(([c,...a])=>a.map(n).join(' ')+' '+c).join('\n');}
-export function layout(s,font){if(isA3(s)){const result=layout({...s,kind:'spectacle'},font);return {...result,notices:result.notices.map(message=>message.replace(/([0-9]+) pt/,(_,size)=>Math.round(Number(size)*a3Scale)+' pt')),texts:result.texts.map(t=>({...t,size:t.size*a3Scale,ops:toA3Ops(t.ops)}))};}if(s.kind==='expo')return expoLayout(s,font);let notices=[];const arr=[];function add(key,t,x,y,max,size,min=4){let ordinal=key==='Date',w=textWidth(t,font,ordinal);let fit=Math.min(size,max/Math.max(w,.01));if(fit<min)throw Error('Texte trop long : '+key);if(fit<size-.1)notices.push(key+' : taille ajustée à '+(fit*72/25.4).toFixed(0)+' pt');arr.push({key,text:t,ops:textOps(t,font,fit,x,y,ordinal),size:fit});}
+export function layout(s,font){if(s.kind==='rendezvous-a3')return rendezvousLayout(s,font);if(isA3(s)){const result=layout({...s,kind:'spectacle'},font);return {...result,notices:result.notices.map(message=>message.replace(/([0-9]+) pt/,(_,size)=>Math.round(Number(size)*a3Scale)+' pt')),texts:result.texts.map(t=>({...t,size:t.size*a3Scale,ops:toA3Ops(t.ops)}))};}if(s.kind==='expo')return expoLayout(s,font);let notices=[];const arr=[];function add(key,t,x,y,max,size,min=4){let ordinal=key==='Date',w=textWidth(t,font,ordinal);let fit=Math.min(size,max/Math.max(w,.01));if(fit<min)throw Error('Texte trop long : '+key);if(fit<size-.1)notices.push(key+' : taille ajustée à '+(fit*72/25.4).toFixed(0)+' pt');arr.push({key,text:t,ops:textOps(t,font,fit,x,y,ordinal),size:fit});}
 const lines=s.title.split('\n');if(lines.length>2)throw Error('Le titre doit tenir sur deux lignes au maximum.');if(lines.length===1){add('Titre',s.title,24,s.subtitle?422:448,352,+s.titleSize,14);if(s.subtitle)add('Sous-titre',s.subtitle,24,448,352,13.4,7);add('Compagnie',s.company,24,472.2,352,13.4,8);add('Discipline',s.genre,24,493.4,352,13.4,8);}else{const start=s.subtitle?386:s.genre?408:420;add('Titre',lines[0],24,start,352,+s.titleSize,14);add('Titre',lines[1],24,start+40,352,+s.titleSize,14);if(s.subtitle)add('Sous-titre',s.subtitle,24,450,352,13.4,7);add('Compagnie',s.company,24,s.genre?472:486,352,13.4,8);if(s.genre)add('Discipline',s.genre,24,493.4,352,13.4,8);}add('Date',dateLabel(s),24,522.2,352,+s.dateSize,12);add('Tarifs',s.prices,24,545.3,295,8.47);add('Informations',s.info,24,555.4,295,8.47);add('Réservations',s.booking,24,565.6,295,8.47);add('Lieu',s.venue,24,581.8,295,9.52);add('Adresse',s.address,24,591,295,8.47);let cw=textWidth(s.credit,font)*3.7;add('Crédit photo',s.credit,376-Math.min(cw,170),photoHeight(s)+11.5,170,3.7,2);if(s.locationMode==='outside'){if(!s.placeName.trim())notices.push('Indiquez le lieu du spectacle hors les murs.');const ph=photoHeight(s);function centre(key,t,y,size){let fit=Math.min(size,124/Math.max(textWidth(t,font),.01));add(key,t,80-textWidth(t,font)*fit/2,y,124,fit,2.5);}centre('Annonce du lieu',s.placeIntro??'L’Hermine voyage vers la...',ph-64,8.47);centre('Lieu hors les murs',s.placeName,ph-49,12.7);centre('Commune',s.placeTown,ph-38,8.47);}return {texts:arr,notices};}
 export function photoRect(s,w,h){const scale=Math.max((posterWidth(s)+8)/w,(photoHeight(s)+4)/h)*Number(s.zoom);let W=w*scale,H=h*scale;return {x:-4-(W-posterWidth(s)-8)*s.panX/100,y:-4-(H-photoHeight(s)-4)*s.panY/100,w:W,h:H,ppi:25.4/scale};}
-export function sarzeauOps(v,s={}){if(isA3(s))return sarzeauOps(v,{...s,kind:'spectacle'}).map(p=>({...p,ops:toA3Ops(p.ops)}));const [x,y,x2,y2]=v.box;const scale=(s.kind==='expo'?39:68)/(x2-x);return v.paths.map(p=>({...p,ops:p.ops.map(([c,...a])=>[c,...a.map((k,i)=>i%2?(s.kind==='expo'?573:555)+(k-y)*scale:(s.kind==='expo'?155:324)+(k-x)*scale)])}));}
+export function sarzeauOps(v,s={}){if(s.kind==='rendezvous-a3')return positionedPaths({vector:v},logoBox(s,'sarzeau'));if(isA3(s))return sarzeauOps(v,{...s,kind:'spectacle'}).map(p=>({...p,ops:toA3Ops(p.ops)}));const [x,y,x2,y2]=v.box;const scale=(s.kind==='expo'?39:68)/(x2-x);return v.paths.map(p=>({...p,ops:p.ops.map(([c,...a])=>[c,...a.map((k,i)=>i%2?(s.kind==='expo'?573:555)+(k-y)*scale:(s.kind==='expo'?155:324)+(k-x)*scale)])}));}
 export async function makeCMYK(rgb,profile,wasmBinary){const l=await instantiate(wasmBinary?{wasmBinary}:{locateFile:()=>new URL('./lcms.wasm',import.meta.url).href});const src=l.cmsCreate_sRGBProfile(),dst=l.cmsOpenProfileFromMem(profile,profile.length);if(!src||!dst)throw Error('Profil CMJN illisible.');const a=l.cmsFormatterForColorspaceOfProfile(src,1,false),b=l.cmsFormatterForColorspaceOfProfile(dst,1,false);const tr=l.cmsCreateTransform(src,a,dst,b,INTENT_RELATIVE_COLORIMETRIC,cmsFLAGS_BLACKPOINTCOMPENSATION);l.cmsCloseProfile(src);l.cmsCloseProfile(dst);if(!tr)throw Error('Conversion CMJN indisponible.');let out=new Uint8Array(rgb.length/3*4);try{const batch=196608;for(let i=0;i<rgb.length;i+=batch){const bytes=rgb.subarray(i,i+batch);out.set(l.cmsDoTransform(tr,bytes,bytes.length/3),i/3*4);}}finally{l.cmsDeleteTransform(tr);}return out;}
 async function deflate(bytes){return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());}
 const enc=new TextEncoder();const bytes=s=>enc.encode(s);
 export async function makePDF({state,font,vector,profile,photo,rasters=[],brand={}}){
  const content=[],pw=posterWidth(state),height=posterHeight(state),office=isA3(state),T=office?0:15,W=pw+2*T,H=height+2*T,bleed=office?0:4,pt=72/25.4,ph=photoHeight(state),L=layout(state,font);
  content.push(`q ${n(pt)} 0 0 ${n(-pt)} ${n(T*pt)} ${n((H-T)*pt)} cm`);
- content.push(`${state.kind==='expo'?'0 0.45 1 0':'0 0 1 0'} k -4 ${ph} ${pw+8} ${height+4-ph} re f`);
+ content.push(`${state.kind==='expo'?'0 0.45 1 0':state.kind==='rendezvous-a3'?'0 0.133 0.963 0.055':'0 0 1 0'} k -4 ${ph} ${pw+8} ${height+4-ph} re f`);
  content.push(`q ${pw+8} 0 0 -${ph+4} -4 ${ph} cm /Photo Do Q`);
  function drawRaster(r){const b=r.box;content.push('q');if(r.clipPhoto)content.push(`-4 -4 ${pw+8} ${ph+4} re W n`);content.push(`${n(b.w)} 0 0 ${n(-b.h)} ${n(b.x)} ${n(b.y+b.h)} cm /${r.name} Do Q`);}
  for(const r of rasters.filter(r=>r.clipPhoto))drawRaster(r);
@@ -107,3 +107,42 @@ function expoLayout(s,font){const texts=[],notices=[];const add=(key,text,y,size
  add('Crédit image',s.credit,ph-3,3.1,180);return {texts,notices};}
 
 export function expoPeriod(s){const parseDate=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))throw Error('Choisissez les dates de début et de fin.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Date incorrecte.');return d;};const a=parseDate(s.startDate),b=parseDate(s.endDate);if(b<a)throw Error('La date de fin doit être égale ou postérieure à la date de début.');const fmt=(d,options)=>frenchDate(d,{timeZone:'UTC',...options});const full={day:'numeric',month:'long',year:'numeric'};if(s.startDate===s.endDate)return 'le '+fmt(a,full);let first=a.getUTCFullYear()!==b.getUTCFullYear()?full:a.getUTCMonth()!==b.getUTCMonth()?{day:'numeric',month:'short'}:{day:'numeric'};return 'du '+fmt(a,first)+' au '+fmt(b,full);}
+
+// Separate A3 composition for recurring meetings and convivial events.
+export const rendezvousInitial={kind:'rendezvous-a3',title:'La p’tite bouffe de l’Hermine',
+ description:'L’équipe de l’Hermine vous convie à venir échanger de manière informelle des spectacles, expositions, actions culturelles ou autres, autour d’un repas sur l’heure de midi.',
+ invitation:'Apportez votre pique-nique, on vous offre le café !',date:'2026-12-11',time:'12:30',
+ prices:'Entrée libre',venue:'espace culturel l’hermine',address:'rue du Père Coudrin / 56370 Sarzeau',
+ credit:'',logo:'white',logoPosition:'left',logoCustomX:13.72,logoCustomY:14.54,
+ zoom:1,panX:50,panY:50,titleSize:16.9333,dateSize:16.9333,bodySize:8.4667};
+presets['ptite-bouffe']={...rendezvousInitial};
+export function rendezvousLayout(s,font){
+ const texts=[],notices=[],left=20,maxWidth=257;
+ function add(key,value,y,size,max=maxWidth,x=left,min=4){
+  const text=String(value||'').trim();if(!text)return;
+  const ordinal=key==='Date',fit=Math.min(size,max/Math.max(textWidth(text,font,ordinal),.01));
+  if(fit<min)throw Error(key+' trop long : raccourcissez le texte.');
+  if(fit<size-.05)notices.push(key+' : taille ajustée automatiquement.');
+  texts.push({key,text,size:fit,ops:textOps(text,font,fit,x,y,ordinal)});
+ }
+ if(s.title.includes('\n'))throw Error('Le titre doit tenir sur une ligne dans ce modèle.');
+ add('Titre',s.title,296.5,+s.titleSize,maxWidth,left,8);
+ function wrap(value,size){return String(value||'').split('\n').flatMap(paragraph=>{
+  const lines=[];let line='';for(const word of paragraph.trim().split(/\s+/).filter(Boolean)){
+   if(textWidth(word,font)*size>maxWidth)return null;
+   const next=line?line+' '+word:word;if(line&&textWidth(next,font)*size>maxWidth){lines.push(line);line=word;}else line=next;
+  }if(line)lines.push(line);else lines.push('');return lines;
+ });}
+ let size=+s.bodySize,lines;
+ for(;size>=6;size-=.15){lines=wrap(s.description,size);if(!lines.includes(null)&&310+(lines.length-1)*size*1.134<=335.5)break;}
+ if(size<6)throw Error('Le texte de présentation est trop long. Raccourcissez-le pour conserver la lisibilité.');
+ if(size<+s.bodySize-.05)notices.push('Présentation : taille ajustée automatiquement.');
+ lines.forEach((line,i)=>add('Présentation',line,310+i*size*1.134,size));
+ add('Invitation',s.invitation,349.5,8.4667,maxWidth,left,5.5);
+ add('Date',dateLabel(s),369,+s.dateSize,maxWidth,left,9);
+ add('Accès',s.prices,390,5.2917,205);
+ add('Lieu',s.venue,396.5,5.2917,205);
+ add('Adresse',s.address,403,4.9389,205);
+ const credit=String(s.credit||'').trim();add('Crédit photo',credit,273,2.4,140,277-Math.min(140,textWidth(credit,font)*2.4),2);
+ return {texts,notices};
+}

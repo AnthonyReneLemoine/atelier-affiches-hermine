@@ -1,4 +1,4 @@
-export const isA3 = state => state.kind === 'spectacle-a3';
+export const isA3 = state => ['spectacle-a3','rendezvous-a3'].includes(state.kind);
 export const a3Scale = 297 / 400;
 // Keep text/logo proportions; remove the height difference from the photo area.
 export const a3Shift = 600 - 420 / a3Scale;

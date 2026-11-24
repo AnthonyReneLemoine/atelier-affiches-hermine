@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import {initial,expoInitial,layout,photoHeight,photoRect,posterWidth,posterHeight,dragPhoto,makePDF} from '../web/engine.mjs';
+import {initial,expoInitial,rendezvousInitial,layout,photoHeight,photoRect,posterWidth,posterHeight,dragPhoto,makePDF} from '../web/engine.mjs';
 import {logoBox} from '../web/brand-assets.mjs';
 import {handleSaves} from '../worker/saves.mjs';
 const font=JSON.parse(await fs.readFile(new URL('../web/assets/font.json',import.meta.url)));
 const vector=JSON.parse(await fs.readFile(new URL('../web/assets/sarzeau-vector.json',import.meta.url)));
 const profile=new Uint8Array(await fs.readFile(new URL('../web/assets/coated-fogra39.icc',import.meta.url)));
 const a3={...initial,kind:'spectacle-a3'};
-const cases=[initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
+const cases=[rendezvousInitial,initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
 for(const state of cases){
- const w=posterWidth(state),h=posterHeight(state),office=state.kind==='spectacle-a3',bleedSize=office?0:8,marginSize=office?0:30,L=layout(state,font);
+ const w=posterWidth(state),h=posterHeight(state),office=['spectacle-a3','rendezvous-a3'].includes(state.kind),bleedSize=office?0:8,marginSize=office?0:30,L=layout(state,font);
  for(const t of L.texts)for(const [, ...coords]of t.ops)coords.forEach((v,i)=>assert(v>=0&&v<=(i%2?h:w),`${state.kind||'spectacle'}: ${t.key} outside paper`));
  for(const position of ['left','center','right','bottom-left','bottom-center','bottom-right']){
   const b=logoBox({...state,logoPosition:position},'hermine');assert(b.x>=0&&b.x+b.w<=w);assert(b.y>=0&&b.y+b.h<=photoHeight(state));
@@ -49,3 +49,21 @@ for(const name of ['index.html','spectacles-ateliers-a3.html','expositions.html'
  assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
 }
 console.log('A3 and existing-format geometry, crop, PDF boxes, CMYK, navigation and save isolation: OK');
+
+// The convivial template keeps the photo tall, its invitation on one line,
+// and rejects text that would collide with the date or the footer.
+assert.equal(photoHeight(rendezvousInitial),268);
+const rdv=layout(rendezvousInitial,font);
+assert.equal(rdv.texts.filter(t=>t.key==='Présentation').length,3);
+assert.equal(rdv.texts.filter(t=>t.key==='Invitation').length,1);
+assert.throws(()=>layout({...rendezvousInitial,description:'Texte très long '.repeat(150)},font),/trop long/);
+assert.throws(()=>layout({...rendezvousInitial,title:'Deux\nlignes'},font));
+const meeting={...record,state:rendezvousInitial,imageUrl:'assets/ptite-bouffe.jpg',example:'ptite-bouffe'};
+assert.equal((await call('rendezvous-a3',id,'PUT',meeting)).status,200);
+const opened=await (await call('rendezvous-a3',id)).json();assert.deepEqual(opened.record.state,rendezvousInitial);
+assert.equal((await call('spectacle-a3',id,'PUT',meeting)).status,400);
+assert.equal((await (await call('rendezvous-a3','')).json()).length,1);
+const html=await fs.readFile(new URL('../web/rendez-vous.html',import.meta.url),'utf8');
+assert(html.includes('data-poster-kind="rendezvous-a3"'));assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
+assert(html.includes('id="description"'));assert(!html.includes('id="company"'));
+console.log('Rendez-vous layout, overflow, new save namespace and reopening: OK');

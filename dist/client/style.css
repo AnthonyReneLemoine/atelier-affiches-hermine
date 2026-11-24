@@ -26,3 +26,6 @@ form{display:grid;grid-template-columns:1fr 1fr;padding:18px;gap:22px;align-item
 .a3 .paper{width:min(100%,calc((100dvh - 210px)*297/420),440px)}
 @media(max-width:1200px){header{height:auto;min-height:92px;flex-wrap:wrap;gap:10px;padding-top:10px;padding-bottom:10px}.module-nav{flex-wrap:wrap}}
 @media(max-width:1000px){.a3 .paper{width:min(100%,440px)}}
+
+/* Keep all poster types reachable on narrower desktops. */
+header{height:auto;min-height:68px;gap:12px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}.module-nav{flex-wrap:wrap}.brand,.format{flex-shrink:0}.rendezvous #description{min-height:132px}
