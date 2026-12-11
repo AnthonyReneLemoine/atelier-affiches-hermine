@@ -7,7 +7,8 @@ const font=JSON.parse(await fs.readFile(new URL('../web/assets/font.json',import
 const vector=JSON.parse(await fs.readFile(new URL('../web/assets/sarzeau-vector.json',import.meta.url)));
 const profile=new Uint8Array(await fs.readFile(new URL('../web/assets/coated-fogra39.icc',import.meta.url)));
 const a3={...initial,kind:'spectacle-a3'};
-const cases=[rendezvousInitial,initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
+const meetingWithSubtitle={...rendezvousInitial,subtitle:'Galette des Reines',credit:'© L’Hermine'};
+const cases=[rendezvousInitial,meetingWithSubtitle,initial,expoInitial,a3,{...a3,title:'Le Moulin\ndes Autres',company:'Cie EDA'},{...a3,title:'Atelier\nde danse',subtitle:'Une découverte en mouvement',locationMode:'outside',placeName:'Salle Armorique'}];
 for(const state of cases){
  const w=posterWidth(state),h=posterHeight(state),office=['spectacle-a3','rendezvous-a3'].includes(state.kind),bleedSize=office?0:8,marginSize=office?0:30,L=layout(state,font);
  for(const t of L.texts)for(const [, ...coords]of t.ops)coords.forEach((v,i)=>assert(v>=0&&v<=(i%2?h:w),`${state.kind||'spectacle'}: ${t.key} outside paper`));
@@ -54,16 +55,30 @@ console.log('A3 and existing-format geometry, crop, PDF boxes, CMYK, navigation 
 // and rejects text that would collide with the date or the footer.
 assert.equal(photoHeight(rendezvousInitial),268);
 const rdv=layout(rendezvousInitial,font);
+const {subtitle:emptySubtitle,...legacyMeeting}=rendezvousInitial;
+assert.deepEqual(layout(legacyMeeting,font),rdv);
+assert.deepEqual(layout({...legacyMeeting,subtitle:'   '},font),rdv);
+const longSubtitle='Une rencontre conviviale autour de la galette des Reines';
+const withSubtitle=layout({...meetingWithSubtitle,subtitle:longSubtitle},font);
+const [heading,subheading]=withSubtitle.texts;
+assert.equal(subheading.text,longSubtitle);
+assert.equal(heading.size,subheading.size);
+assert(heading.size<rendezvousInitial.titleSize);
+const ordinates=text=>text.ops.flatMap(([, ...coords])=>coords.filter((_,i)=>i%2===1));
+const presentation=withSubtitle.texts.find(t=>t.key==='Présentation');
+assert(Math.min(...ordinates(heading))>photoHeight(meetingWithSubtitle));
+assert(Math.max(...ordinates(heading))<Math.min(...ordinates(subheading)));
+assert(Math.max(...ordinates(subheading))<Math.min(...ordinates(presentation)));
 assert.equal(rdv.texts.filter(t=>t.key==='Présentation').length,3);
 assert.equal(rdv.texts.filter(t=>t.key==='Invitation').length,1);
 assert.throws(()=>layout({...rendezvousInitial,description:'Texte très long '.repeat(150)},font),/trop long/);
 assert.throws(()=>layout({...rendezvousInitial,title:'Deux\nlignes'},font));
-const meeting={...record,state:rendezvousInitial,imageUrl:'assets/ptite-bouffe.jpg',example:'ptite-bouffe'};
+const meeting={...record,state:meetingWithSubtitle,imageUrl:'assets/ptite-bouffe.jpg',example:'ptite-bouffe'};
 assert.equal((await call('rendezvous-a3',id,'PUT',meeting)).status,200);
-const opened=await (await call('rendezvous-a3',id)).json();assert.deepEqual(opened.record.state,rendezvousInitial);
+const opened=await (await call('rendezvous-a3',id)).json();assert.deepEqual(opened.record.state,meetingWithSubtitle);
 assert.equal((await call('spectacle-a3',id,'PUT',meeting)).status,400);
 assert.equal((await (await call('rendezvous-a3','')).json()).length,1);
 const html=await fs.readFile(new URL('../web/rendez-vous.html',import.meta.url),'utf8');
 assert(html.includes('data-poster-kind="rendezvous-a3"'));assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
-assert(html.includes('id="description"'));assert(!html.includes('id="company"'));
+assert(html.includes('id="description"'));assert(html.includes('id="subtitle"'));assert(!html.includes('id="company"'));
 console.log('Rendez-vous layout, overflow, new save namespace and reopening: OK');

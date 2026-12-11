@@ -5,10 +5,10 @@ import {instantiate,INTENT_RELATIVE_COLORIMETRIC,cmsFLAGS_BLACKPOINTCOMPENSATION
 export const presets={labes:{title:'Labès',company:'Cie Al Badil',genre:'Danse',date:'2026-11-08',time:'17:00',prices:'Tarifs > 13, 8 et 6€',credit:'© Dada Azouz'},asfour:{title:'Âsfour',company:'Cie Mon Grand l’Ombre',genre:'Ciné-Concert scénographié',date:'2026-11-15',time:'17:00',prices:'Tarif unique de 5€',credit:''},fils:{title:'Fils de bâtard',company:'Cie MAPS',genre:'Théâtre',date:'2027-03-19',time:'20:30',prices:'Tarifs > 13, 8 et 6€',credit:'© Lara Herbinia'}};
 presets.ouverture={title:'Présentation\nde la saison 26/27',company:'Suivie du spectacle Kinetic Art de la Cie Aerstix',genre:'',date:'2026-09-25',time:'18:30',prices:'Entrée libre',credit:'© Franck Cocciolo',booking:''};
 Object.assign(presets,{walters:{title:'David Walters',company:'',genre:'En concert',date:'2026-10-09',time:'20:30',prices:'Tarifs > 17, 12 et 8€',credit:'© Hugues Doerr'},bouhrizi:{title:'Badiâa Bouhrizi',company:'Love Revolt',genre:'En concert',date:'2026-11-03',time:'20:00',prices:'Tarifs > 17, 12 et 8€',credit:'',logoPosition:'bottom-right'},finalcut:{title:'Final Cut',company:'Cie Défilé / Myriam Saduis',genre:'Théâtre',date:'2026-11-25',time:'20:00',prices:'Tarifs > 13, 8 et 6€',credit:'© Marie-Françoise Plissart',logoPosition:'custom',logoCustomX:208,logoCustomY:8},badine:{title:'Je badine avec l’amour',subtitle:'(parce que tous les hommes sont si imparfaits et si affreux)',company:'Association Cliché / Sylvain Riéjou',genre:'Danse',date:'2026-12-06',time:'17:00',prices:'Tarifs > 13, 8 et 6€',credit:'© Vincent Curutchet'}});
-import {isA3,a3Scale,a3Shift,posterWidth,posterHeight,spectaclePhotoHeight,toA3Ops,outsideBox} from './poster-format.mjs';
+import {isA3,a3Scale,a3Shift,posterWidth,posterHeight,spectaclePhotoHeight,rendezvousPhotoHeight,toA3Ops,outsideBox} from './poster-format.mjs';
 export {posterWidth,posterHeight} from './poster-format.mjs';
 export const logoWidth=s=>logoBox(s,'hermine').w;
-export const photoHeight=s=>s.kind==='rendezvous-a3'?268:s.kind==='expo'?Number(s.imageHeight||465):isA3(s)?(spectaclePhotoHeight(s)-a3Shift)*a3Scale:spectaclePhotoHeight(s);
+export const photoHeight=s=>s.kind==='rendezvous-a3'?rendezvousPhotoHeight(s):s.kind==='expo'?Number(s.imageHeight||465):isA3(s)?(spectaclePhotoHeight(s)-a3Shift)*a3Scale:spectaclePhotoHeight(s);
 export const tariffs={'A+':'Tarifs > 22, 15 et 10€',A:'Tarifs > 17, 12 et 8€',B:'Tarifs > 13, 8 et 6€',C:'Tarif unique de 5€',free:'Entrée libre'};
 export const logoX=s=>logoBox(s,'hermine').x;
 export const logoY=s=>logoBox(s,'hermine').y;
@@ -109,7 +109,7 @@ function expoLayout(s,font){const texts=[],notices=[];const add=(key,text,y,size
 export function expoPeriod(s){const parseDate=value=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))throw Error('Choisissez les dates de début et de fin.');const d=new Date(value+'T12:00:00Z');if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==value)throw Error('Date incorrecte.');return d;};const a=parseDate(s.startDate),b=parseDate(s.endDate);if(b<a)throw Error('La date de fin doit être égale ou postérieure à la date de début.');const fmt=(d,options)=>frenchDate(d,{timeZone:'UTC',...options});const full={day:'numeric',month:'long',year:'numeric'};if(s.startDate===s.endDate)return 'le '+fmt(a,full);let first=a.getUTCFullYear()!==b.getUTCFullYear()?full:a.getUTCMonth()!==b.getUTCMonth()?{day:'numeric',month:'short'}:{day:'numeric'};return 'du '+fmt(a,first)+' au '+fmt(b,full);}
 
 // Separate A3 composition for recurring meetings and convivial events.
-export const rendezvousInitial={kind:'rendezvous-a3',title:'La p’tite bouffe de l’Hermine',
+export const rendezvousInitial={kind:'rendezvous-a3',title:'La p’tite bouffe de l’Hermine',subtitle:'',
  description:'L’équipe de l’Hermine vous convie à venir échanger de manière informelle des spectacles, expositions, actions culturelles ou autres, autour d’un repas sur l’heure de midi.',
  invitation:'Apportez votre pique-nique, on vous offre le café !',date:'2026-12-11',time:'12:30',
  prices:'Entrée libre',venue:'espace culturel l’hermine',address:'rue du Père Coudrin / 56370 Sarzeau',
@@ -125,8 +125,21 @@ export function rendezvousLayout(s,font){
   if(fit<size-.05)notices.push(key+' : taille ajustée automatiquement.');
   texts.push({key,text,size:fit,ops:textOps(text,font,fit,x,y,ordinal)});
  }
- if(s.title.includes('\n'))throw Error('Le titre doit tenir sur une ligne dans ce modèle.');
- add('Titre',s.title,296.5,+s.titleSize,maxWidth,left,8);
+ const title = s.title.trim();
+ const subtitle = s.subtitle?.trim() || '';
+ if (/[\r\n]/.test(s.title)) throw Error('Le titre doit tenir sur une ligne dans ce modèle.');
+ if (/[\r\n]/.test(subtitle)) throw Error('Le sous-titre doit tenir sur une ligne dans ce modèle.');
+ const titleBaseline = rendezvousPhotoHeight(s) + 28.5;
+ if (subtitle) {
+  const longestLine = Math.max(textWidth(title,font),textWidth(subtitle,font),.01);
+  const headingSize = Math.min(+s.titleSize,maxWidth/longestLine);
+  if (headingSize < 8) throw Error('Le titre ou le sous-titre est trop long. Raccourcissez la ligne la plus longue.');
+  if (headingSize < +s.titleSize-.05) notices.push('Titre et sous-titre ajustés à la même taille.');
+  add('Titre',title,titleBaseline,headingSize,maxWidth,left,8);
+  add('Sous-titre',subtitle,296.5,headingSize,maxWidth,left,8);
+ } else {
+  add('Titre',title,titleBaseline,+s.titleSize,maxWidth,left,8);
+ }
  function wrap(value,size){return String(value||'').split('\n').flatMap(paragraph=>{
   const lines=[];let line='';for(const word of paragraph.trim().split(/\s+/).filter(Boolean)){
    if(textWidth(word,font)*size>maxWidth)return null;
@@ -143,6 +156,6 @@ export function rendezvousLayout(s,font){
  add('Accès',s.prices,390,5.2917,205);
  add('Lieu',s.venue,396.5,5.2917,205);
  add('Adresse',s.address,403,4.9389,205);
- const credit=String(s.credit||'').trim();add('Crédit photo',credit,273,2.4,140,277-Math.min(140,textWidth(credit,font)*2.4),2);
+ const credit=String(s.credit||'').trim();add('Crédit photo',credit,rendezvousPhotoHeight(s)+5,2.4,140,277-Math.min(140,textWidth(credit,font)*2.4),2);
  return {texts,notices};
 }
