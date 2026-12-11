@@ -22,8 +22,80 @@ export function textWidth(text,font,ordinal=false){if(ordinal)return dateRuns(te
 export function textOps(text,font,size,x,y,ordinal=false){if(ordinal){const ops=[];for(const r of dateRuns(text)){ops.push(...textOps(r.text,font,size*r.scale,x,y-size*r.rise));x+=textWidth(r.text,font)*size*r.scale;}return ops;}let ops=[],prev='',cursor=0;const sc=size/font.units;for(const c of text){const g=font.glyphs[c];if(!g)throw Error('Caractère absent de la police : '+c);cursor+=font.kern[prev+c]||0;for(const p of g.ops){const o=[p[0]];for(let i=1;i<p.length;i+=2)o.push(x+(cursor+p[i])*sc,y-p[i+1]*sc);ops.push(o);}cursor+=g.width;prev=c;}return ops;}
 export function svgPath(ops){return ops.map(([c,...a])=>({m:'M',l:'L',c:'C',h:'Z'}[c])+a.map(n).join(' ')).join(' ');}
 function pdfPath(ops){return ops.map(([c,...a])=>a.map(n).join(' ')+' '+c).join('\n');}
-export function layout(s,font){if(s.kind==='rendezvous-a3')return rendezvousLayout(s,font);if(isA3(s)){const result=layout({...s,kind:'spectacle'},font);return {...result,notices:result.notices.map(message=>message.replace(/([0-9]+) pt/,(_,size)=>Math.round(Number(size)*a3Scale)+' pt')),texts:result.texts.map(t=>({...t,size:t.size*a3Scale,ops:toA3Ops(t.ops)}))};}if(s.kind==='expo')return expoLayout(s,font);let notices=[];const arr=[];function add(key,t,x,y,max,size,min=4){let ordinal=key==='Date',w=textWidth(t,font,ordinal);let fit=Math.min(size,max/Math.max(w,.01));if(fit<min)throw Error('Texte trop long : '+key);if(fit<size-.1)notices.push(key+' : taille ajustée à '+(fit*72/25.4).toFixed(0)+' pt');arr.push({key,text:t,ops:textOps(t,font,fit,x,y,ordinal),size:fit});}
-const lines=s.title.split('\n');if(lines.length>2)throw Error('Le titre doit tenir sur deux lignes au maximum.');if(lines.length===1){add('Titre',s.title,24,s.subtitle?422:448,352,+s.titleSize,14);if(s.subtitle)add('Sous-titre',s.subtitle,24,448,352,13.4,7);add('Compagnie',s.company,24,472.2,352,13.4,8);add('Discipline',s.genre,24,493.4,352,13.4,8);}else{const start=s.subtitle?386:s.genre?408:420;add('Titre',lines[0],24,start,352,+s.titleSize,14);add('Titre',lines[1],24,start+40,352,+s.titleSize,14);if(s.subtitle)add('Sous-titre',s.subtitle,24,450,352,13.4,7);add('Compagnie',s.company,24,s.genre?472:486,352,13.4,8);if(s.genre)add('Discipline',s.genre,24,493.4,352,13.4,8);}add('Date',dateLabel(s),24,522.2,352,+s.dateSize,12);add('Tarifs',s.prices,24,545.3,295,8.47);add('Informations',s.info,24,555.4,295,8.47);add('Réservations',s.booking,24,565.6,295,8.47);add('Lieu',s.venue,24,581.8,295,9.52);add('Adresse',s.address,24,591,295,8.47);let cw=textWidth(s.credit,font)*3.7;add('Crédit photo',s.credit,376-Math.min(cw,170),photoHeight(s)+11.5,170,3.7,2);if(s.locationMode==='outside'){if(!s.placeName.trim())notices.push('Indiquez le lieu du spectacle hors les murs.');const ph=photoHeight(s);function centre(key,t,y,size){let fit=Math.min(size,124/Math.max(textWidth(t,font),.01));add(key,t,80-textWidth(t,font)*fit/2,y,124,fit,2.5);}centre('Annonce du lieu',s.placeIntro??'L’Hermine voyage vers la...',ph-64,8.47);centre('Lieu hors les murs',s.placeName,ph-49,12.7);centre('Commune',s.placeTown,ph-38,8.47);}return {texts:arr,notices};}
+export function layout(state, font) {
+ if (state.kind === 'rendezvous-a3') return rendezvousLayout(state, font);
+ if (state.kind === 'expo') return expoLayout(state, font);
+ if (!isA3(state)) return spectacleLayout(state, font);
+
+ const result = spectacleLayout({...state, kind: 'spectacle'}, font);
+ return {
+  notices: result.notices.map(message => message.replace(/([0-9]+) pt/, (_, size) =>
+   Math.round(Number(size) * a3Scale) + ' pt')),
+  texts: result.texts.map(text => ({...text, size: text.size * a3Scale, ops: toA3Ops(text.ops)})),
+ };
+}
+
+function spectacleLayout(state, font) {
+ const notices = [];
+ const texts = [];
+ function add(key, text, x, y, maxWidth, size, minSize = 4) {
+  const ordinal = key === 'Date';
+  const fit = Math.min(size, maxWidth / Math.max(textWidth(text, font, ordinal), .01));
+  if (fit < minSize) throw Error('Texte trop long : ' + key);
+  if (fit < size - .1) notices.push(key + ' : taille ajustée à ' + (fit * 72 / 25.4).toFixed(0) + ' pt');
+  texts.push({key, text, ops: textOps(text, font, fit, x, y, ordinal), size: fit});
+ }
+
+ const titleLines = state.title.split('\n');
+ if (titleLines.length > 2) throw Error('Le titre doit tenir sur deux lignes au maximum.');
+ const twoTitleLines = titleLines.length === 2;
+ const subtitle = state.subtitle?.trim();
+ const pictureHeight = spectaclePhotoHeight(state);
+ const titleTop = pictureHeight + (subtitle ? (twoTitleLines ? 36 : 42) : 32);
+ let baseline = titleTop;
+ for (const [index, titleLine] of titleLines.entries()) {
+  baseline = titleTop + index * 40;
+  add('Titre', titleLine, 24, baseline, 352, +state.titleSize, 14);
+ }
+
+ const details = [
+  {label: 'Sous-titre', text: subtitle, minSize: 7},
+  {label: 'Compagnie', text: state.company?.trim(), minSize: 8},
+  {label: 'Discipline', text: state.genre?.trim(), minSize: 8},
+ ].filter(detail => detail.text);
+ for (const [index, detail] of details.entries()) {
+  if (index === 0) {
+   baseline += detail.label === 'Sous-titre' ? (twoTitleLines ? 24 : 26) : 24.2;
+  } else {
+   // The line following a subtitle has a little more room than the other rows.
+   baseline += index === 1 && subtitle ? (twoTitleLines ? 22.2 : 24.2) : 21.2;
+  }
+  add(detail.label, detail.text, 24, baseline, 352, 13.4, detail.minSize);
+ }
+
+ // Keep room for the larger title when it sits directly above the date.
+ const dateY = baseline + (details.length ? 28.8 : 32);
+ add('Date', dateLabel(state), 24, dateY, 352, +state.dateSize, 12);
+ add('Tarifs', state.prices, 24, dateY + 23.1, 295, 8.47);
+ add('Informations', state.info, 24, dateY + 33.2, 295, 8.47);
+ add('Réservations', state.booking, 24, dateY + 43.4, 295, 8.47);
+ add('Lieu', state.venue, 24, 581.8, 295, 9.52);
+ add('Adresse', state.address, 24, 591, 295, 8.47);
+ const creditWidth = textWidth(state.credit, font) * 3.7;
+ add('Crédit photo', state.credit, 376 - Math.min(creditWidth, 170), pictureHeight + 11.5, 170, 3.7, 2);
+
+ if (state.locationMode === 'outside') {
+  if (!state.placeName.trim()) notices.push('Indiquez le lieu du spectacle hors les murs.');
+  function centre(key, text, y, size) {
+   const fit = Math.min(size, 124 / Math.max(textWidth(text, font), .01));
+   add(key, text, 80 - textWidth(text, font) * fit / 2, y, 124, fit, 2.5);
+  }
+  centre('Annonce du lieu', state.placeIntro ?? 'L’Hermine voyage vers la...', pictureHeight - 64, 8.47);
+  centre('Lieu hors les murs', state.placeName, pictureHeight - 49, 12.7);
+  centre('Commune', state.placeTown, pictureHeight - 38, 8.47);
+ }
+ return {texts, notices};
+}
 export function photoRect(s,w,h){const scale=Math.max((posterWidth(s)+8)/w,(photoHeight(s)+4)/h)*Number(s.zoom);let W=w*scale,H=h*scale;return {x:-4-(W-posterWidth(s)-8)*s.panX/100,y:-4-(H-photoHeight(s)-4)*s.panY/100,w:W,h:H,ppi:25.4/scale};}
 export function sarzeauOps(v,s={}){if(s.kind==='rendezvous-a3')return positionedPaths({vector:v},logoBox(s,'sarzeau'));if(isA3(s))return sarzeauOps(v,{...s,kind:'spectacle'}).map(p=>({...p,ops:toA3Ops(p.ops)}));const [x,y,x2,y2]=v.box;const scale=(s.kind==='expo'?39:68)/(x2-x);return v.paths.map(p=>({...p,ops:p.ops.map(([c,...a])=>[c,...a.map((k,i)=>i%2?(s.kind==='expo'?573:555)+(k-y)*scale:(s.kind==='expo'?155:324)+(k-x)*scale)])}));}
 export async function makeCMYK(rgb,profile,wasmBinary){const l=await instantiate(wasmBinary?{wasmBinary}:{locateFile:()=>new URL('./lcms.wasm',import.meta.url).href});const src=l.cmsCreate_sRGBProfile(),dst=l.cmsOpenProfileFromMem(profile,profile.length);if(!src||!dst)throw Error('Profil CMJN illisible.');const a=l.cmsFormatterForColorspaceOfProfile(src,1,false),b=l.cmsFormatterForColorspaceOfProfile(dst,1,false);const tr=l.cmsCreateTransform(src,a,dst,b,INTENT_RELATIVE_COLORIMETRIC,cmsFLAGS_BLACKPOINTCOMPENSATION);l.cmsCloseProfile(src);l.cmsCloseProfile(dst);if(!tr)throw Error('Conversion CMJN indisponible.');let out=new Uint8Array(rgb.length/3*4);try{const batch=196608;for(let i=0;i<rgb.length;i+=batch){const bytes=rgb.subarray(i,i+batch);out.set(l.cmsDoTransform(tr,bytes,bytes.length/3),i/3*4);}}finally{l.cmsDeleteTransform(tr);}return out;}

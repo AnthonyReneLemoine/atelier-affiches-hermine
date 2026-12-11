@@ -65,6 +65,33 @@ assert.equal(subheading.text,longSubtitle);
 assert.equal(heading.size,subheading.size);
 assert(heading.size<rendezvousInitial.titleSize);
 const ordinates=text=>text.ops.flatMap(([, ...coords])=>coords.filter((_,i)=>i%2===1));
+const topOf=text=>Math.min(...ordinates(text));
+const bottomOf=text=>Math.max(...ordinates(text));
+const optionalRows=[
+ ['subtitle','Sous-titre','en concert'],
+ ['company','Compagnie','Le quintette'],
+ ['genre','Discipline','Jazz flamenco'],
+];
+for(const kind of ['spectacle','spectacle-a3']){
+ for(const title of ['Antonio Lizana 5tet','Antonio Lizana\n5tet']){
+  for(let mask=0;mask<8;mask++){
+   const state={...initial,kind,title,titleSize:38,dateSize:27,date:'2027-01-15',time:'20:30'};
+   optionalRows.forEach(([field,,value],i)=>{state[field]=mask&(1<<i)?value:'   ';});
+   const {texts}=layout(state,font);
+   const date=texts.find(t=>t.key==='Date');
+   const lastLine=texts[texts.indexOf(date)-1];
+   assert(bottomOf(lastLine)<topOf(date),'The date must clear the line above it');
+   assert(bottomOf(date)<topOf(texts.find(t=>t.key==='Tarifs')),'The date must clear the price line');
+   optionalRows.forEach(([field,label],i)=>{
+    assert.equal(texts.some(t=>t.key===label),Boolean(mask&(1<<i)));
+    if(mask&(1<<i)){
+     const without=layout({...state,[field]:''},font).texts.find(t=>t.key==='Date');
+     assert(topOf(without)<topOf(date),`Removing ${field} should move the date up`);
+    }
+   });
+  }
+ }
+}
 const presentation=withSubtitle.texts.find(t=>t.key==='Présentation');
 assert(Math.min(...ordinates(heading))>photoHeight(meetingWithSubtitle));
 assert(Math.max(...ordinates(heading))<Math.min(...ordinates(subheading)));
