@@ -1,0 +1,20 @@
+import {handleSaves} from './saves.mjs';
+import pages from './pages.mjs';
+const roles=['hermine-white','hermine-black','sarzeau','font'];
+const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+function validate(a,role){if(!a||typeof a.name!=='string'||a.name.length>240)throw Error('Nom de fichier invalide.');let count=0;const ops=items=>{if(!Array.isArray(items))throw Error('Tracés invalides.');for(const p of items){if(!Array.isArray(p)||!({m:3,l:3,c:7,h:1}[p[0]]===p.length)||p.slice(1).some(v=>!Number.isFinite(v)||Math.abs(v)>1e8))throw Error('Tracés invalides.');if(++count>600000)throw Error('Le fichier est trop complexe.');}};
+ if(role==='font'){if(a.kind!=='font'||!a.font||!(a.font.units>0&&a.font.units<100000)||!a.font.glyphs||!a.font.kern)throw Error('Police invalide.');const glyphs=Object.entries(a.font.glyphs);if(glyphs.length>6000)throw Error('Police trop volumineuse.');for(const [c,g]of glyphs){if([...c].length!==1||!Number.isFinite(g.width))throw Error('Caractère invalide.');ops(g.ops);}for(const v of Object.values(a.font.kern))if(!Number.isFinite(v))throw Error('Crénage invalide.');}
+ else if(a.kind==='vector'){if(!a.vector||a.vector.box?.length!==4||a.vector.box.some(n=>!Number.isFinite(n))||a.vector.box[2]<=a.vector.box[0]||a.vector.box[3]<=a.vector.box[1]||!a.vector.paths?.length)throw Error('Logo vectoriel invalide.');for(const p of a.vector.paths)ops(p.ops);}
+ else if(a.kind==='raster'){if(!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(a.dataUrl||'')||!Number.isFinite(a.width)||!Number.isFinite(a.height)||a.width<1||a.height<1||a.width*a.height>40000000)throw Error('Image PNG invalide.');}
+ else throw Error('Format non pris en charge.');return a;}
+export default {async fetch(request,env){const url=new URL(request.url),path=url.pathname;
+ if(!path.startsWith('/api/')){const page=pages[path==='/'?'/index.html':path];if(page)return new Response(page,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}});return env.ASSETS?env.ASSETS.fetch(request):new Response('Introuvable',{status:404});}
+ if(!env.BUCKET)return json({error:'Enregistrement indisponible. Réessayez plus tard.'},503);
+ if(!['GET','HEAD'].includes(request.method)){const origin=request.headers.get('Origin');if(origin&&origin!==url.origin)return json({error:'Origine refusée.'},403);}
+ try{if(path.startsWith('/api/saves/')||path==='/api/media'||path.startsWith('/api/media/'))return await handleSaves(request,env);if(path==='/api/brand'&&request.method==='GET'){const result={};await Promise.all(roles.map(async role=>{const a=await env.BUCKET.get('brand/'+role+'.json');if(a)result[role]=JSON.parse(await a.text());}));return json(result);}
+ const role=path.slice('/api/brand/'.length);if(!path.startsWith('/api/brand/')||!roles.includes(role))return json({error:'Introuvable.'},404);const key='brand/'+role+'.json';
+ if(request.method==='DELETE'){await env.BUCKET.delete(key);return json({ok:true});}
+ if(request.method==='PUT'){if(Number(request.headers.get('Content-Length'))>24000000)return json({error:'Le fichier est trop volumineux.'},413);const reader=request.body?.getReader();if(!reader)return json({error:'Fichier manquant.'},400);const chunks=[];let length=0;while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>24000000){await reader.cancel();return json({error:'Le fichier est trop volumineux.'},413);}chunks.push(value);}const bytes=new Uint8Array(length);let offset=0;for(const c of chunks){bytes.set(c,offset);offset+=c.length;}let a;try{a=validate(JSON.parse(new TextDecoder().decode(bytes)),role);}catch(e){return json({error:e.message},400);}a.updatedAt=new Date().toISOString();await env.BUCKET.put(key,JSON.stringify(a),{httpMetadata:{contentType:'application/json'}});return json({ok:true});}
+ return json({error:'Méthode refusée.'},405);
+ }catch(e){console.error('Brand storage failure',e);return json({error:'Le stockage est indisponible. Votre fichier précédent est conservé.'},503);}
+}};
